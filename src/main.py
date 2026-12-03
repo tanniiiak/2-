@@ -1,12 +1,12 @@
-"""Точка входа CLI: вывод параметров в формате ключ-значение."""
+"""Точка входа CLI: анализ графа зависимостей пакетов Rust (Cargo)."""
 
 import argparse
 import sys
 from pathlib import Path
 
-from src.config import AppConfig, load_config
+from src.config import load_config
 from src.errors import ConfigError
-from src.bfs import bfs_dependencies, reverse_graph
+from src.stages import run_stage
 
 EXIT_OK = 0
 EXIT_CONFIG_ERROR = 1
@@ -17,41 +17,16 @@ def build_parser() -> argparse.ArgumentParser:
     """Собирает парсер аргументов командной строки."""
     parser = argparse.ArgumentParser(
         prog="depviz",
-        description="Визуализатор графа (этап 1-5).",
+        description="Анализ графа зависимостей пакетов Java (Maven)",
     )
     parser.add_argument(
         "-c",
         "--config",
         required=True,
         type=Path,
-        help="Путь к TOML-файлу",
+        help="Путь к TOML-файлу конфигурации",
     )
     return parser
-
-
-def format_value(value: object) -> str:
-    """Приводит значение к строке для вывода."""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    text = str(value)
-    return text if text else "<empty>"
-
-
-def print_config(config: AppConfig) -> None:
-    """Печатает все параметры в формате ключ=значение."""
-    print(f"package_name={format_value(config.package_name)}")
-    print(
-        "repository_source="
-        f"{format_value(config.repository_source)}"
-    )
-    print(f"work_mode={format_value(config.work_mode)}")
-    print(
-        "filter_substring="
-        f"{format_value(config.filter_substring)}"
-    )
-    print(f"max_depth={format_value(config.max_depth)}")
-    print(f"reverse_mode={format_value(config.reverse_mode)}")
-    print(f"output_file={format_value(config.output_file)}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -68,59 +43,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Ошибка конфигурации: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
 
-    print_config(config)
-    print("---")
-    
-    graph = {}
-    if config.work_mode == "online":
-        from src.repository import extract_dependencies
-        try:
-            deps = extract_dependencies(
-                config.repository_source, 
-                config.package_name
-            )
-            graph[config.package_name] = deps
-            for d in deps:
-                graph[d] = []
-        except Exception as exc:
-            print(f"Ошибка: {exc}", file=sys.stderr)
-            return EXIT_CONFIG_ERROR
-    else:
-        from src.test_repo import load_test_repo
-        try:
-            graph = load_test_repo(config.repository_source)
-        except Exception as exc:
-            print(f"Ошибка: {exc}", file=sys.stderr)
-            return EXIT_CONFIG_ERROR
-
-    if config.reverse_mode:
-        graph = reverse_graph(graph)
-        print(f"Обратные зависимости {config.package_name} (BFS):")
-    else:
-        print(f"Транзитивные зависимости {config.package_name} (BFS):")
-
-    deps = bfs_dependencies(
-        config.package_name,
-        graph,
-        config.max_depth,
-        config.filter_substring
-    )
-    for dep in deps:
-        print(f"  - {dep}")
-
-    from src.visualizer import generate_plantuml, save_svg, save_plantuml
-    print("---")
-    print(f"Генерация визуализации в {config.output_file}...")
     try:
-        plantuml = generate_plantuml(graph, config.package_name)
-        save_plantuml(plantuml, config.output_file)
-        save_svg(graph, config.output_file)
-        print("Успешно сохранено!")
-    except Exception as exc:
-        print(f"Ошибка визуализации: {exc}", file=sys.stderr)
+        return run_stage(config)
+    except ConfigError as exc:
+        print(f"Ошибка: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
-            
-    return EXIT_OK
 
 
 if __name__ == "__main__":

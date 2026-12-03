@@ -25,6 +25,9 @@ ALLOWED_MODES = ("online", "test")
 ONLINE_MODE = "online"
 TEST_MODE = "test"
 
+MIN_STAGE = 2
+MAX_STAGE = 5
+
 
 @dataclass(frozen=True)
 class AppConfig:
@@ -34,9 +37,7 @@ class AppConfig:
     repository_source: str
     work_mode: str
     filter_substring: str
-    max_depth: int
-    reverse_mode: bool
-    output_file: str
+    stage: int
 
 
 def load_toml(path: Path) -> dict:
@@ -123,26 +124,20 @@ def validate(data: dict) -> AppConfig:
     else:
         check_test_source(data)
         
-    max_depth = data.get("max_depth", 3)
-    if not isinstance(max_depth, int):
-        raise ConfigTypeError("max_depth должен быть числом")
-
-    reverse_mode = data.get("reverse_mode", False)
-    if not isinstance(reverse_mode, bool):
-        raise ConfigTypeError("reverse_mode должен быть true/false")
-
-    output_file = data.get("output_file", "graph.svg")
-    if not isinstance(output_file, str):
-        raise ConfigTypeError("output_file должен быть строкой")
+    stage = data.get("stage", 3)
+    if isinstance(stage, bool) or not isinstance(stage, int):
+        raise ConfigTypeError("stage должен быть целым числом")
+    if stage < MIN_STAGE or stage > MAX_STAGE:
+        raise ConfigValueError(
+            f"stage должен быть от {MIN_STAGE} до {MAX_STAGE}"
+        )
 
     return AppConfig(
         package_name=data["package_name"],
         repository_source=data["repository_source"],
         work_mode=data["work_mode"],
         filter_substring=data["filter_substring"],
-        max_depth=max_depth,
-        reverse_mode=reverse_mode,
-        output_file=output_file,
+        stage=stage,
     )
 
 

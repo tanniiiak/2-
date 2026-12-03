@@ -1,8 +1,5 @@
-package_name = "A"
-package_version = "1.0"
-repository_source = "test_repo.txt"
-work_mode = "test"
-filter_substring = "-dev"
-max_depth = 3
-reverse_mode = false
-output_file = "graph.svg"
+package_name = "com.google.guava:guava"
+repository_source = "https://github.com/google/guava"
+work_mode = "online"
+stage = 2
+filter_substring = ""
