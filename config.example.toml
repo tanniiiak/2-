@@ -1,8 +1,7 @@
-package_name = "A"
-package_version = "1.0"
-repository_source = "test_repo.txt"
-work_mode = "test"
-filter_substring = "-dev"
-max_depth = 3
+package_name = "ripgrep"
+repository_source = "https://github.com/BurntSushi/ripgrep"
+work_mode = "online"
+stage = 2
+filter_substring = ""
+max_depth = 2
 reverse_mode = false
-output_file = "graph.svg"
