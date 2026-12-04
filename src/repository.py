@@ -147,10 +147,7 @@ def parse_dependency(element: ET.Element) -> Dependency | None:
     artifact = tag_text(element, "artifactId")
     if not group or not artifact:
         return None
-    version = tag_text(element, "version")
-    if version and PROPERTY_PATTERN.match(version):
-        version = None
-    return Dependency(group, artifact, version)
+    return Dependency(group, artifact, tag_text(element, "version"))
 
 
 def pom_dependencies(root: ET.Element) -> list[Dependency]:
@@ -178,6 +175,33 @@ def pom_modules(root: ET.Element) -> list[str]:
     return result
 
 
+def pom_properties(root: ET.Element) -> dict[str, str]:
+    """Возвращает свойства проекта из секции properties."""
+    props = {}
+    for section in find_children(root, "properties"):
+        for child in section:
+            if child.text and child.text.strip():
+                props[local_name(child.tag)] = child.text.strip()
+    return props
+
+
+def pom_dependency_management(
+    root: ET.Element,
+) -> dict[tuple[str, str], str]:
+    """Версии зависимостей из секции dependencyManagement."""
+    managed = {}
+    for dm in find_children(root, "dependencyManagement"):
+        for section in find_children(dm, "dependencies"):
+            for element in find_children(section, "dependency"):
+                if tag_text(element, "scope") == "import":
+                    continue
+                dep = parse_dependency(element)
+                version = tag_text(element, "version")
+                if dep is not None and version:
+                    managed[(dep.group, dep.artifact)] = version
+    return managed
+
+
 def parse_pom(text: str) -> dict:
     """Парсит pom.xml и возвращает данные проекта."""
     root = parse_xml(text)
@@ -187,7 +211,35 @@ def parse_pom(text: str) -> dict:
         "artifact": artifact,
         "dependencies": pom_dependencies(root),
         "modules": pom_modules(root),
+        "properties": pom_properties(root),
+        "managed": pom_dependency_management(root),
     }
+
+
+def resolve_version(
+    version: str | None,
+    properties: dict[str, str],
+) -> str | None:
+    """Подставляет свойство вида ${name} из секции properties."""
+    if version is None or not PROPERTY_PATTERN.match(version):
+        return version
+    return properties.get(version[2:-1])
+
+
+def apply_versions(
+    deps: list[Dependency],
+    properties: dict[str, str],
+    managed: dict[tuple[str, str], str],
+) -> list[Dependency]:
+    """Восстанавливает версии через dependencyManagement и свойства."""
+    result = []
+    for dep in deps:
+        version = dep.version
+        if version is None:
+            version = managed.get((dep.group, dep.artifact))
+        version = resolve_version(version, properties)
+        result.append(Dependency(dep.group, dep.artifact, version))
+    return result
 
 
 def matches(
@@ -217,11 +269,18 @@ def get_direct_dependencies(
     """Ищет пакет в корне репозитория или среди модулей."""
     root = fetch_pom_data(repo_url)
     if matches(package_name, root["group"], root["artifact"]):
-        return [d.full_name for d in root["dependencies"]]
+        deps = apply_versions(
+            root["dependencies"],
+            root["properties"],
+            root["managed"],
+        )
+        return [d.full_name for d in deps]
     for module in root["modules"]:
         data = fetch_pom_data(repo_url, module)
         if matches(package_name, data["group"], data["artifact"]):
-            return [d.full_name for d in data["dependencies"]]
+            props = {**root["properties"], **data["properties"]}
+            deps = apply_versions(data["dependencies"], props, root["managed"])
+            return [d.full_name for d in deps]
     raise RepositoryError(
         f"Пакет '{package_name}' не найден в репозитории {repo_url}"
     )
