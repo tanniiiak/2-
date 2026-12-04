@@ -2,7 +2,7 @@
 
 import re
 import urllib.request
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as et
 from dataclasses import dataclass
 
 from src.errors import ConfigError
@@ -97,11 +97,11 @@ def raw_file_url(
     return f"{base}/{filename}"
 
 
-def parse_xml(text: str) -> ET.Element:
+def parse_xml(text: str) -> et.Element:
     """Парсит XML-текст и возвращает корневой элемент."""
     try:
-        return ET.fromstring(text)
-    except ET.ParseError as exc:
+        return et.fromstring(text)
+    except et.ParseError as exc:
         raise RepositoryError(f"Некорректный XML: {exc}") from exc
 
 
@@ -110,7 +110,7 @@ def local_name(tag: str) -> str:
     return tag.split("}")[-1]
 
 
-def find_child(element: ET.Element, name: str) -> ET.Element | None:
+def find_child(element: et.Element, name: str) -> et.Element | None:
     """Ищет первого прямого потомка с заданным локальным именем."""
     for child in element:
         if local_name(child.tag) == name:
@@ -118,12 +118,12 @@ def find_child(element: ET.Element, name: str) -> ET.Element | None:
     return None
 
 
-def find_children(element: ET.Element, name: str) -> list[ET.Element]:
+def find_children(element: et.Element, name: str) -> list[et.Element]:
     """Ищет всех прямых потомков с заданным локальным именем."""
     return [c for c in element if local_name(c.tag) == name]
 
 
-def tag_text(element: ET.Element | None, name: str) -> str | None:
+def tag_text(element: et.Element | None, name: str) -> str | None:
     """Возвращает текст дочернего тега или None."""
     if element is None:
         return None
@@ -133,7 +133,7 @@ def tag_text(element: ET.Element | None, name: str) -> str | None:
     return None
 
 
-def pom_coordinates(root: ET.Element) -> tuple[str | None, str | None]:
+def pom_coordinates(root: et.Element) -> tuple[str | None, str | None]:
     """Возвращает groupId и artifactId проекта."""
     group = tag_text(root, "groupId")
     if group is None:
@@ -141,7 +141,7 @@ def pom_coordinates(root: ET.Element) -> tuple[str | None, str | None]:
     return group, tag_text(root, "artifactId")
 
 
-def parse_dependency(element: ET.Element) -> Dependency | None:
+def parse_dependency(element: et.Element) -> Dependency | None:
     """Разбирает один тег dependency."""
     group = tag_text(element, "groupId")
     artifact = tag_text(element, "artifactId")
@@ -150,7 +150,7 @@ def parse_dependency(element: ET.Element) -> Dependency | None:
     return Dependency(group, artifact, tag_text(element, "version"))
 
 
-def pom_dependencies(root: ET.Element) -> list[Dependency]:
+def pom_dependencies(root: et.Element) -> list[Dependency]:
     """Возвращает прямые зависимости проекта без test-зависимостей."""
     result = []
     for section in find_children(root, "dependencies"):
@@ -165,7 +165,7 @@ def pom_dependencies(root: ET.Element) -> list[Dependency]:
     return result
 
 
-def pom_modules(root: ET.Element) -> list[str]:
+def pom_modules(root: et.Element) -> list[str]:
     """Возвращает список модулей многомодульного проекта."""
     result = []
     for modules_tag in find_children(root, "modules"):
@@ -175,7 +175,7 @@ def pom_modules(root: ET.Element) -> list[str]:
     return result
 
 
-def pom_properties(root: ET.Element) -> dict[str, str]:
+def pom_properties(root: et.Element) -> dict[str, str]:
     """Возвращает свойства проекта из секции properties."""
     props = {}
     for section in find_children(root, "properties"):
@@ -186,7 +186,7 @@ def pom_properties(root: ET.Element) -> dict[str, str]:
 
 
 def pom_dependency_management(
-    root: ET.Element,
+    root: et.Element,
 ) -> dict[tuple[str, str], str]:
     """Версии зависимостей из секции dependencyManagement."""
     managed = {}
